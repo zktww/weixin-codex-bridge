@@ -1,5 +1,5 @@
 {
-  "name": "@weixin-codex/bridge",
+  "name": "@zk-experiment/weixin-codex-bridge",
   "version": "0.1.0",
   "description": "Bridge personal Weixin messages to a local Codex app-server or CLI session.",
   "type": "module",

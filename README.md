@@ -69,9 +69,9 @@ node dist/cli.js help
 发布后使用：
 
 ```bash
-npx -y @weixin-codex/bridge init --cwd /path/to/workspace
-npx -y @weixin-codex/bridge login-weixin
-npx -y @weixin-codex/bridge start
+npx -y @zk-experiment/weixin-codex-bridge init --cwd /path/to/workspace
+npx -y @zk-experiment/weixin-codex-bridge login-weixin
+npx -y @zk-experiment/weixin-codex-bridge start
 ```
 
 如果要强制使用 CLI fallback：
@@ -98,10 +98,10 @@ node dist/cli.js start --foreground
 发布后使用时：
 
 ```bash
-npx -y @weixin-codex/bridge init --cwd /path/to/workspace --adapter app-server
-npx -y @weixin-codex/bridge login-weixin
-npx -y @weixin-codex/bridge doctor
-npx -y @weixin-codex/bridge start --foreground
+npx -y @zk-experiment/weixin-codex-bridge init --cwd /path/to/workspace --adapter app-server
+npx -y @zk-experiment/weixin-codex-bridge login-weixin
+npx -y @zk-experiment/weixin-codex-bridge doctor
+npx -y @zk-experiment/weixin-codex-bridge start --foreground
 ```
 
 启动后，在已授权微信里发送：
