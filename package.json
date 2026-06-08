@@ -12,7 +12,7 @@
     "url": "https://github.com/zktww/weixin-codex-bridge/issues"
   },
   "bin": {
-    "codex-weixin": "./dist/cli.js"
+    "codex-weixin": "dist/cli.js"
   },
   "files": [
     "dist",

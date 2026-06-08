@@ -66,12 +66,23 @@ npm run build
 node dist/cli.js help
 ```
 
-发布后使用：
+发布后可以不安装，直接用 `npx`：
 
 ```bash
+npx -y @zk-experiment/weixin-codex-bridge help
 npx -y @zk-experiment/weixin-codex-bridge init --cwd /path/to/workspace
 npx -y @zk-experiment/weixin-codex-bridge login-weixin
 npx -y @zk-experiment/weixin-codex-bridge start
+```
+
+也可以全局安装后使用 `codex-weixin` 命令：
+
+```bash
+npm install -g @zk-experiment/weixin-codex-bridge
+codex-weixin help
+codex-weixin init --cwd /path/to/workspace
+codex-weixin login-weixin
+codex-weixin start
 ```
 
 如果要强制使用 CLI fallback：
@@ -102,6 +113,12 @@ npx -y @zk-experiment/weixin-codex-bridge init --cwd /path/to/workspace --adapte
 npx -y @zk-experiment/weixin-codex-bridge login-weixin
 npx -y @zk-experiment/weixin-codex-bridge doctor
 npx -y @zk-experiment/weixin-codex-bridge start --foreground
+```
+
+下文为了简洁统一使用 `codex-weixin`。如果没有全局安装，请把 `codex-weixin` 替换为：
+
+```bash
+npx -y @zk-experiment/weixin-codex-bridge
 ```
 
 启动后，在已授权微信里发送：

@@ -201,7 +201,7 @@ export async function getUpdates(config: BridgeConfig): Promise<{
     token: config.weixin.token,
     timeoutMs: 45_000,
     body: {
-      base_info: { bot_agent: "@weixin-codex/bridge/0.1.0" },
+      base_info: { bot_agent: "@zk-experiment/weixin-codex-bridge/0.1.0" },
       get_updates_buf: config.weixin.getUpdatesBuf || ""
     }
   });
@@ -289,7 +289,7 @@ async function sendSingleText(config: BridgeConfig, to: string, text: string, co
         method: "POST",
         token: config.weixin.token,
         body: {
-          base_info: { bot_agent: "@weixin-codex/bridge/0.1.0" },
+          base_info: { bot_agent: "@zk-experiment/weixin-codex-bridge/0.1.0" },
           msg: {
             from_user_id: "",
             to_user_id: to,
@@ -321,7 +321,7 @@ async function sendSingleImage(config: BridgeConfig, to: string, imagePath: stri
     method: "POST",
     token: config.weixin.token,
     body: {
-      base_info: { bot_agent: "@weixin-codex/bridge/0.1.0" },
+      base_info: { bot_agent: "@zk-experiment/weixin-codex-bridge/0.1.0" },
       msg: {
         from_user_id: "",
         to_user_id: to,
@@ -379,7 +379,7 @@ async function getUploadUrl(config: BridgeConfig, to: string, image: PreparedUpl
   for (const attempt of attempts) {
     const body = {
         base_info: {
-          bot_agent: "@weixin-codex/bridge/0.1.0",
+          bot_agent: "@zk-experiment/weixin-codex-bridge/0.1.0",
           channel_version: "1.0.0"
         },
         filekey: image.fileKey,
