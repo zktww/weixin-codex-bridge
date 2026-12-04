@@ -212,7 +212,7 @@ async function cmdStart(args: string[]): Promise<void> {
     await cmdRunDaemon();
     return;
   }
-  fs.mkdirSync(config.stateDir, { recursive: true });
+  fs.mkdirSync(config.stateDir, { recursive: true, mode: 0o700 });
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "run-daemon"], {
     detached: true,
     stdio: "ignore",
@@ -225,10 +225,12 @@ async function cmdStart(args: string[]): Promise<void> {
 
 async function cmdRunDaemon(): Promise<void> {
   const config = loadConfig();
-  fs.mkdirSync(config.stateDir, { recursive: true });
+  fs.mkdirSync(config.stateDir, { recursive: true, mode: 0o700 });
   fs.writeFileSync(config.pidFile, String(process.pid), "utf8");
   try {
     await new BridgeDaemon().run();
+  } catch {
+    throw new Error("Bridge daemon failed. Check the local daemon log and run codex-weixin doctor.");
   } finally {
     if (fs.existsSync(config.pidFile) && fs.readFileSync(config.pidFile, "utf8").trim() === String(process.pid)) {
       fs.rmSync(config.pidFile);

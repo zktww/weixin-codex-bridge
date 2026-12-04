@@ -368,10 +368,11 @@ bridge 会把 Codex 回复发回对应微信用户。如果未指定 `--peer`，
 
 bridge 支持微信图片输入。收到 `image_item` 后会：
 
-1. 保存原始消息到 `stateDir/inbound-raw/`，方便排查字段结构。
-2. 使用 `image_item.media.full_url` 下载图片密文。
-3. 使用 `image_item.aeskey` 解密后保存到 `stateDir/inbound-media/`。
-4. 通过 Codex app-server 的 `localImage` 输入传给 Codex。
+1. 仅处理白名单用户的图片，并下载图片密文。
+2. 解密后保存到 `stateDir/inbound-media/`，通过 Codex app-server 的 `localImage` 输入传给 Codex。
+3. 默认不保存原始消息 JSON。
+
+默认 daemon 日志和前台输出只记运行事件，不记录微信消息正文、用户 ID、RPC 内容、本地路径或原始报错。升级不会删除旧日志和旧抓包文件，分享诊断前请检查这些文件。
 
 如果图片没有附带文字，默认 prompt 为：
 
@@ -379,7 +380,14 @@ bridge 支持微信图片输入。收到 `image_item` 后会：
 请分析这张图片。
 ```
 
-调试命令：
+只有需要排查消息结构时，才停止已有 daemon 并临时开启原始消息采集：
+
+```bash
+codex-weixin stop
+CODEX_WEIXIN_CAPTURE_RAW=1 codex-weixin start --foreground
+```
+
+采集只针对白名单用户的非纯文本消息，会保存到 `stateDir/inbound-raw/`。抓包可能含身份标识、媒体参数和上下文凭据，不要上传；排查后关闭采集并按需清理。查询已有抓包：
 
 ```bash
 codex-weixin raw-messages
@@ -407,7 +415,7 @@ bridge 实验支持把 Codex 产生的本地图片发回微信。支持来源：
 5. 使用 `sendmessage` 的 `image_item` 发回微信。
 
 该能力依赖微信 iLink `getuploadurl` / CDN 上传协议，字段兼容性可能随微信接口变化。
-如果发送失败，日志会输出每次 `getuploadurl` 尝试的关键参数，便于适配。
+如果发送失败，daemon 日志只记录失败事件，不记录上传请求或响应。
 
 可以直接测试本机图片发送：
 
@@ -628,14 +636,13 @@ codex-weixin mirror-status
 
 ### 图片发送失败
 
-如果日志里出现 `getuploadurl failed` 或 `ret=-1`，说明微信 iLink 图片上传字段兼容性不匹配。
-可以先验证文本链路和图片输入链路，再单独测试本机图片发送：
+如果 daemon 日志显示图片发送失败，可以先验证文本链路和图片输入链路，再单独测试本机图片发送：
 
 ```bash
 codex-weixin send-image --peer <weixin-user-id> /absolute/path/to/image.png
 ```
 
-同时保留前台日志里的 `attempt=...` 信息，用于后续适配微信上传参数。
+手动诊断命令可能显示详细报错，分享前请移除敏感参数。
 
 ### 生图请求没有产出图片
 

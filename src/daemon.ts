@@ -49,29 +49,26 @@ export class BridgeDaemon extends EventEmitter {
   }
 
   async run(): Promise<void> {
-    this.logger.info(`starting bridge adapter=${this.config.adapter}`);
+    // Only log fixed operational events and derived booleans; never log payloads or errors.
+    this.logger.info(this.config.adapter === "cli" ? "starting bridge (cli)" : "starting bridge (app-server)");
     await this.codex.initialize();
     await this.loadCapabilities();
     this.loadMirrorState();
     this.startDesktopMirrorLoop();
-    await this.processDesktopMirror().catch((err) => {
-      this.logger.error(`desktop mirror initial scan failed: ${formatError(err)}`);
+    await this.processDesktopMirror().catch(() => {
+      this.logger.error("desktop mirror initial scan failed");
     });
     if (this.codex instanceof CodexAppServerAdapter) {
-      this.codex.on("stderr", (chunk) => this.logger.warn(`codex app-server stderr: ${String(chunk).trim()}`));
       this.codex.on("approval", (approval) => void this.onApproval(approval));
-      this.codex.on("debug", (message) => this.logger.info(`codex ${String(message)}`));
-      this.codex.on("rpcRequest", (message) => this.logger.info(`codex rpc request ${safeJson(message)}`));
-      this.codex.on("rpcResponse", (message) => this.logger.info(`codex rpc response ${safeJson(message)}`));
-      this.codex.on("exit", (info) => this.logger.error(`codex app-server exited ${safeJson(info)}`));
+      this.codex.on("exit", () => this.logger.warn("codex app-server exited"));
     }
 
-    process.on("uncaughtException", (err) => {
-      this.logger.error(`uncaughtException: ${formatError(err)}`);
+    process.on("uncaughtException", () => {
+      this.logger.error("uncaught exception");
       this.stopping = true;
     });
-    process.on("unhandledRejection", (err) => {
-      this.logger.error(`unhandledRejection: ${formatError(err)}`);
+    process.on("unhandledRejection", () => {
+      this.logger.error("unhandled rejection");
       this.stopping = true;
     });
     process.on("SIGTERM", () => void this.stop());
@@ -83,8 +80,8 @@ export class BridgeDaemon extends EventEmitter {
         await this.maintainDesktopIndexesIfDue();
         await this.processInjectedMessages();
         const result = await getUpdates(this.config);
-        for (const file of result.rawCaptureFiles) {
-          this.logger.info(`captured non-text weixin message raw=${file}`);
+        if (result.rawCaptureFiles.length > 0) {
+          this.logger.info("captured diagnostic weixin message");
         }
         if (result.getUpdatesBuf) {
           this.config.weixin.getUpdatesBuf = result.getUpdatesBuf;
@@ -94,7 +91,7 @@ export class BridgeDaemon extends EventEmitter {
           await this.handleMessage(msg);
         }
       } catch (err) {
-        this.logger.error(`poll loop error: ${formatError(err)}`);
+        this.logger.error("poll loop error");
         await sleep(POLL_ERROR_BACKOFF_MS);
       }
     }
@@ -108,11 +105,11 @@ export class BridgeDaemon extends EventEmitter {
   }
 
   private async handleMessage(msg: InboundTextMessage): Promise<void> {
-    this.logger.info(`inbound peer=${msg.peerId} text=${msg.text.slice(0, 80)} images=${msg.images?.length || 0}`);
     if (!this.isAllowed(msg.peerId)) {
-      this.logger.warn(`blocked unauthorized peer=${msg.peerId}`);
+      this.logger.warn("blocked unauthorized weixin message");
       return;
     }
+    this.logger.info("received weixin message");
     this.rememberPeerContext(msg);
 
     if (!msg.images?.length && await this.maybeHandleDirectImageSend(msg)) {
@@ -143,48 +140,48 @@ export class BridgeDaemon extends EventEmitter {
         await this.reply(msg, `CWD is not allowed:\n${cwd}\nAllowed roots:\n${this.allowedCwdRoots().join("\n")}`);
         return;
       }
-      this.logger.info(`peer=${msg.peerId} creating codex thread cwd=${cwd}`);
+      this.logger.info("creating codex thread");
       session.threadId = await this.codex.startThread(cwd);
       createdThread = true;
       this.threadPeers.set(session.threadId, msg.peerId);
       this.saveSession(msg.peerId, session.threadId, cwd);
-      this.logger.info(`peer=${msg.peerId} created codex thread=${session.threadId}`);
+      this.logger.info("created codex thread");
     } else {
-      this.logger.info(`peer=${msg.peerId} using codex thread=${session.threadId}`);
+      this.logger.info("reusing codex thread");
     }
 
     this.threadPeers.set(session.threadId, msg.peerId);
     if (createdThread) {
       await this.maybeAutoRegisterDesktopIndex(session.threadId, msg.text);
     }
-    this.logger.info(`peer=${msg.peerId} sending working ack`);
+    this.logger.info("sending working ack");
     await sendText(this.config, msg.peerId, "Codex is working...", msg.contextToken)
-      .catch((err) => this.logger.error(`working ack send failed: ${formatError(err)}`));
-    this.logger.info(`peer=${msg.peerId} working ack sent`);
-    this.logger.info(`peer=${msg.peerId} starting codex turn thread=${session.threadId}`);
+      .then(() => this.logger.info("working ack sent"))
+      .catch(() => this.logger.error("working ack send failed"));
+    this.logger.info("starting codex turn");
     this.bridgeActiveThreads.add(session.threadId);
     try {
       const images = (msg.images || []).map((image) => ({ path: image.path, detail: "auto" as const }));
       if (images.length > 0) {
-        this.logger.info(`peer=${msg.peerId} sending ${images.length} image(s) to codex thread=${session.threadId} paths=${images.map((image) => image.path).join(",")}`);
+        this.logger.info("forwarding weixin images to codex");
       }
       const result = await this.codex.sendTurn(session.threadId, text, images);
-      this.logger.info(`peer=${msg.peerId} codex turn completed responseLen=${result.text.length}`);
+      this.logger.info("codex turn completed");
       this.saveSession(msg.peerId, result.threadId, session.cwd);
       await this.maybeAutoRegisterDesktopIndex(result.threadId, text);
       await this.processDesktopMirrorForThread(result.threadId, msg.peerId);
-      this.logger.info(`peer=${msg.peerId} sending codex response`);
+      this.logger.info("sending codex response");
       await sendText(this.config, msg.peerId, result.text || "(empty response)", msg.contextToken);
-      this.logger.info(`peer=${msg.peerId} codex response sent`);
+      this.logger.info("codex response sent");
       const outboundImages = this.collectOutboundImages(result, session.cwd || this.config.defaultCwd);
       if (outboundImages.length > 0) {
-        this.logger.info(`peer=${msg.peerId} sending ${outboundImages.length} codex output image(s) paths=${outboundImages.join(",")}`);
+        this.logger.info("forwarding codex images to weixin");
         await sendImages(this.config, msg.peerId, outboundImages, msg.contextToken)
-          .then(() => this.logger.info(`peer=${msg.peerId} codex output image(s) sent`))
+          .then(() => this.logger.info("codex output image(s) sent"))
           .catch(async (err) => {
-            this.logger.error(`codex output image send failed peer=${msg.peerId}: ${formatError(err)}`);
+            this.logger.error("codex output image send failed");
             await sendText(this.config, msg.peerId, `图片发送到微信失败：${err instanceof Error ? err.message : String(err)}`, msg.contextToken)
-              .catch((sendErr) => this.logger.error(`image failure notice send failed: ${formatError(sendErr)}`));
+              .catch(() => this.logger.error("image failure notice send failed"));
           });
       }
     } finally {
@@ -308,7 +305,7 @@ export class BridgeDaemon extends EventEmitter {
     approval.peerId = peerId || "";
     const targets = peerId ? [peerId] : this.adminPeers();
     if (targets.length === 0) {
-      this.logger.warn(`approval ${approval.shortId} has no target peer thread=${approval.threadId || "(none)"}`);
+      this.logger.warn("approval has no target peer");
       return;
     }
     for (const target of targets) {
@@ -317,7 +314,7 @@ export class BridgeDaemon extends EventEmitter {
         approval.summary,
         "",
         `Reply /approve ${approval.shortId} or /deny ${approval.shortId}`
-      ].join("\n")).catch((err) => this.logger.error(`failed to send approval to ${target}: ${String(err)}`));
+      ].join("\n")).catch(() => this.logger.error("failed to send approval"));
     }
   }
 
@@ -389,7 +386,7 @@ export class BridgeDaemon extends EventEmitter {
       this.capabilities = await this.codex.readModelProviderCapabilities();
       this.logger.info(`codex capabilities imageGeneration=${this.capabilities.imageGeneration} namespaceTools=${this.capabilities.namespaceTools} webSearch=${this.capabilities.webSearch}`);
     } catch (err) {
-      this.logger.warn(`codex capabilities unavailable: ${formatError(err)}`);
+      this.logger.warn("codex capabilities unavailable");
     }
   }
 
@@ -445,13 +442,13 @@ export class BridgeDaemon extends EventEmitter {
       await this.reply(msg, `未找到可发送的本地图片：\n${paths.join("\n")}`);
       return true;
     }
-    this.logger.info(`peer=${msg.peerId} direct image send paths=${existing.join(",")}`);
+    this.logger.info("direct image send");
     await this.reply(msg, `准备发送 ${existing.length} 张图片...`);
     try {
       await sendImages(this.config, msg.peerId, existing, msg.contextToken);
       await this.reply(msg, "图片已发送。");
     } catch (err) {
-      this.logger.error(`direct image send failed peer=${msg.peerId}: ${formatError(err)}`);
+      this.logger.error("direct image send failed");
       await this.reply(msg, `图片发送失败：${err instanceof Error ? err.message : String(err)}`);
     }
     return true;
@@ -489,7 +486,7 @@ export class BridgeDaemon extends EventEmitter {
           raw: {}
         });
       } catch (err) {
-        this.logger.error(`inject message failed: ${formatError(err)}`);
+        this.logger.error("inject message failed");
       }
     }
   }
@@ -506,9 +503,9 @@ export class BridgeDaemon extends EventEmitter {
         title,
         skipAppServerRefresh: true
       });
-      this.logger.info(`desktop index auto-registered thread=${threadId} title=${title}`);
+      this.logger.info("desktop index auto-registered");
     } catch (err) {
-      this.logger.error(`desktop index auto-register failed thread=${threadId}: ${formatError(err)}`);
+      this.logger.error("desktop index auto-register failed");
     }
   }
 
@@ -531,10 +528,10 @@ export class BridgeDaemon extends EventEmitter {
             title: status.title || "Weixin Codex session",
             skipAppServerRefresh: true
           });
-          this.logger.info(`desktop index maintained thread=${threadId} jsonIndexed=${status.jsonIndexed} pinned=${status.pinned}`);
+          this.logger.info(`desktop index maintained jsonIndexed=${status.jsonIndexed} pinned=${status.pinned}`);
         }
       } catch (err) {
-        this.logger.error(`desktop index maintain failed thread=${threadId}: ${formatError(err)}`);
+        this.logger.error("desktop index maintain failed");
       }
     }
   }
@@ -548,8 +545,8 @@ export class BridgeDaemon extends EventEmitter {
   private startDesktopMirrorLoop(): void {
     if (!this.config.desktopMirror.enabled || this.mirrorTimer) return;
     this.mirrorTimer = setInterval(() => {
-      void this.processDesktopMirror().catch((err) => {
-        this.logger.error(`desktop mirror failed: ${formatError(err)}`);
+      void this.processDesktopMirror().catch(() => {
+        this.logger.error("desktop mirror failed");
       });
     }, Math.max(1_000, this.config.desktopMirror.pollIntervalMs));
   }
@@ -599,20 +596,20 @@ export class BridgeDaemon extends EventEmitter {
       for (const task of tasks) {
         if (!task.message.trim() && task.images.length === 0) continue;
         const session = this.config.sessions[peerId];
-        this.logger.info(`desktop mirror sending thread=${threadId} turn=${task.turnId} peer=${peerId} contextToken=${session?.lastContextToken ? "yes" : "no"}`);
+        this.logger.info("desktop mirror forwarding response");
         if (task.message.trim()) {
           await sendText(this.config, peerId, task.message, session?.lastContextToken)
             .catch((err) => {
-              this.logger.error(`desktop mirror send failed thread=${threadId} turn=${task.turnId} peer=${peerId}: ${formatError(err)}`);
+              this.logger.error("desktop mirror send failed");
               throw err;
             });
         }
         const images = this.collectOutboundImages({ text: task.message, images: task.images.map((imagePath) => ({ path: imagePath })) }, this.config.sessions[peerId]?.cwd || this.config.defaultCwd);
         if (images.length > 0) {
-          this.logger.info(`desktop mirror sending ${images.length} image(s) thread=${threadId} turn=${task.turnId} peer=${peerId} paths=${images.join(",")}`);
+          this.logger.info("desktop mirror forwarding response");
           await sendImages(this.config, peerId, images, session?.lastContextToken)
           .catch((err) => {
-            this.logger.error(`desktop mirror image send failed thread=${threadId} turn=${task.turnId} peer=${peerId}: ${formatError(err)}`);
+            this.logger.error("desktop mirror image send failed");
             throw err;
           });
         }
@@ -643,7 +640,7 @@ export class BridgeDaemon extends EventEmitter {
     try {
       this.mirrorState = JSON.parse(fs.readFileSync(file, "utf8")) as MirrorState;
     } catch (err) {
-      this.logger.error(`failed to load desktop mirror state: ${formatError(err)}`);
+      this.logger.error("failed to load desktop mirror state");
       this.mirrorState = { threads: {} };
     }
   }
@@ -654,25 +651,6 @@ export class BridgeDaemon extends EventEmitter {
       encoding: "utf8",
       mode: 0o600
     });
-  }
-}
-
-function formatError(err: unknown): string {
-  if (err instanceof Error) {
-    return `${err.name}: ${err.message}${err.stack ? `\n${err.stack}` : ""}`;
-  }
-  try {
-    return JSON.stringify(err, null, 2);
-  } catch {
-    return String(err);
-  }
-}
-
-function safeJson(value: unknown): string {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
   }
 }
 

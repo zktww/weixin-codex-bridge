@@ -17,9 +17,9 @@ export class Logger {
   }
 
   private write(level: string, message: string): void {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
     const line = `${new Date().toISOString()} ${level} ${message}\n`;
-    fs.appendFileSync(this.filePath, line, "utf8");
+    fs.appendFileSync(this.filePath, line, { encoding: "utf8", mode: 0o600 });
     if (process.env.CODEX_WEIXIN_FOREGROUND === "1") {
       process.stderr.write(line);
     }

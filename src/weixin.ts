@@ -212,12 +212,12 @@ export async function getUpdates(config: BridgeConfig): Promise<{
   const rawCaptureFiles: string[] = [];
   const messages: InboundTextMessage[] = [];
   for (const msg of parsed.msgs || []) {
-    if (hasNonTextItem(msg)) {
+    const peerId = msg.from_user_id;
+    if (!peerId || !config.security.allowFrom.includes(peerId)) continue;
+    if (process.env.CODEX_WEIXIN_CAPTURE_RAW === "1" && hasNonTextItem(msg)) {
       rawCaptureFiles.push(captureInboundRaw(config, msg));
     }
     const textBody = extractText(msg);
-    const peerId = msg.from_user_id;
-    if (!peerId) continue;
     const { images, errors } = await downloadImagesFromMessage(config, msg);
     const fallbackText = errors.length > 0 ? `图片处理失败：\n${errors.join("\n")}` : "";
     if (!textBody && images.length === 0 && !fallbackText) continue;
@@ -472,9 +472,7 @@ function captureInboundRaw(config: BridgeConfig, msg: WeixinMessage): string {
   const dir = path.join(config.stateDir, "inbound-raw");
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const peer = safeFilePart(msg.from_user_id || "unknown");
-  const seq = msg.seq ?? msg.message_id ?? crypto.randomBytes(4).toString("hex");
-  const file = path.join(dir, `${stamp}-${peer}-${seq}.json`);
+  const file = path.join(dir, `${stamp}-${crypto.randomBytes(8).toString("hex")}.json`);
   fs.writeFileSync(file, `${JSON.stringify(msg, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   return file;
 }

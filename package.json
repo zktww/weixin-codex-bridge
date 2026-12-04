@@ -22,8 +22,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck",
-    "verify": "npm run typecheck && npm run build",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "verify": "npm test",
     "dev": "tsx src/cli.ts",
     "start": "node dist/cli.js start",
     "doctor": "node dist/cli.js doctor",

@@ -25,3 +25,5 @@ Open a GitHub issue with a minimal description and redact:
 - The daemon does not install itself as a system service by default.
 
 Review the README before exposing the bridge beyond a personal trusted environment.
+
+Daemon logs contain operational events only by default. Raw inbound capture is disabled unless explicitly enabled for local diagnosis. Older logs and capture files are not removed on upgrade and may contain sensitive data.
